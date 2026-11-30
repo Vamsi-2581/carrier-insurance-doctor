@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "carrier-insurance-doctor"
+version = "1.0.0"
+description = "Audit a carrier insurance certificates CSV export against FMCSA minimums and broker vetting standards: liability below the floor, cargo below the broker standard, expired and soon-expiring policies, missing cargo cover, and duplicate certificates"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+
+[project.scripts]
+carrier-insurance-doctor = "carrier_insurance_doctor:main_entry"
+
+[tool.setuptools]
+py-modules = ["carrier_insurance_doctor"]

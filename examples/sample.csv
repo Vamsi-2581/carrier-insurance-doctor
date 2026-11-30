@@ -1,0 +1,42 @@
+certificate_id,carrier,mc_number,policy_type,coverage_limit,effective_date,expiry_date,insurer,certificate_status,operation_type,certificate_file
+C-101,Blue Ridge Freight,MC-123456,liability,1000000,2026-01-01,2027-06-30,Great West Casualty,active,general,cert-101.pdf
+C-102,Blue Ridge Freight,MC-123456,cargo,100000,2026-01-01,2027-06-30,Great West Casualty,active,general,cert-102.pdf
+C-103,Lone Star Logistics,MC-234567,liability,500000,2026-02-01,2027-03-31,Progressive Commercial,active,general,cert-103.pdf
+C-104,Lone Star Logistics,MC-234567,cargo,50000,2026-02-01,2027-03-31,Progressive Commercial,active,general,cert-104.pdf
+C-105,Gulf Coast Carriers,MC-345678,liability,1000000,2026-03-01,2026-12-20,Travelers,active,hazmat,cert-105.pdf
+C-106,Gulf Coast Carriers,MC-345678,cargo,100000,2026-03-01,2026-12-20,Travelers,active,hazmat,cert-106.pdf
+C-107,Mountain West Transport,MC-456789,liability,750000,2026-04-01,2026-11-15,Northland Insurance,active,general,cert-107.pdf
+C-108,Mountain West Transport,MC-456789,cargo,100000,2026-04-01,2026-11-15,Northland Insurance,active,general,cert-108.pdf
+C-109,Desert Haul LLC,MC-567890,liability,750000,2026-05-01,2027-12-31,Great West Casualty,active,general,cert-109.pdf
+C-110,Prairie Wind Trucking,MC-678901,liability,1000000,2026-06-01,2027-05-31,OOIDA,active,hazmat,cert-110.pdf
+C-111,Prairie Wind Trucking,MC-678901,cargo,100000,2026-06-01,2027-05-31,OOIDA,active,hazmat,cert-111.pdf
+C-112,Summit Line Freight,MC-789012,liability,750000,2026-07-01,2027-08-31,Liberty Mutual,active,hazmat-high,cert-112.pdf
+C-113,Summit Line Freight,MC-789012,cargo,250000,2026-07-01,2027-08-31,Liberty Mutual,active,hazmat-high,cert-113.pdf
+C-114,Red River Express,MC-890123,liability,1000000,2026-08-01,2027-02-28,Canal Insurance,expired,general,cert-114.pdf
+C-115,Red River Express,MC-890123,cargo,100000,2026-08-01,2027-02-28,Canal Insurance,active,general,cert-115.pdf
+C-116,Coastal Freight Co,MC-901234,liability,1000000,2027-01-15,2028-01-14,Great West Casualty,active,general,cert-116.pdf
+C-117,Coastal Freight Co,MC-901234,cargo,100000,2026-09-01,2027-07-31,Great West Casualty,active,general,cert-117.pdf
+C-118,Blue Ridge Freight,MC-123456,liability,1000000,2026-01-01,2027-06-30,Great West Casualty,active,general,cert-118.pdf
+C-119,Heartland Transport,MC-012345,liability,750000,2026-10-01,2027-09-30,Progressive Commercial,active,general,cert-119.pdf
+C-120,Heartland Transport,MC-012345,cargo,100000,2026-10-01,2027-09-30,Progressive Commercial,active,general,cert-120.pdf
+C-121,Bad Data Carrier,MC-111111,liability,abc,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-121.pdf
+C-122,Bad Data Carrier,MC-111111,cargo,,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-122.pdf
+C-123,Bad Data Carrier,MC-111111,liability,1000000,2026-10-01,not-a-date,Great West Casualty,active,general,cert-123.pdf
+C-124,Bad Data Carrier,MC-111111,liability,1000000,2026-10-01,,Great West Casualty,active,general,cert-124.pdf
+C-125,Bad Data Carrier,MC-111111,liability,1000000,2027-06-01,2027-01-01,Great West Casualty,active,general,cert-125.pdf
+C-126,,MC-222222,liability,1000000,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-126.pdf
+C-127,No MC Carrier,,liability,1000000,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-127.pdf
+C-128,Unknown Type Carrier,MC-333333,umbrella,500000,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-128.pdf
+C-101,Duplicate ID Carrier,MC-444444,liability,1000000,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-129.pdf
+C-130,Bad Row,111111,2026-11-01,2026-11-02,100.00,30,2026-11-01,2026-10-28,paid,extra-field,another-field
+C-131,No Insurer Carrier,MC-555555,liability,1000000,2026-10-01,2027-09-30,,active,general,cert-131.pdf
+C-132,No File Carrier,MC-666666,liability,1000000,2026-10-01,2027-09-30,Great West Casualty,active,general,
+C-133,No File Carrier,MC-666666,cargo,100000,2026-10-01,2027-09-30,Great West Casualty,active,general,
+C-134,Pending Carrier,MC-777777,liability,1000000,2026-10-01,2027-09-30,Great West Casualty,pending,general,cert-134.pdf
+C-135,Pending Carrier,MC-777777,cargo,100000,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-135.pdf
+C-136,Boundary Carrier,MC-888888,liability,1000000,2026-10-01,2026-12-30,Great West Casualty,active,general,cert-136.pdf
+C-137,Boundary Carrier,MC-888888,cargo,100000,2026-10-01,2026-12-31,Great West Casualty,active,general,cert-137.pdf
+C-138,As Of Carrier,MC-999999,liability,1000000,2026-10-01,2026-11-30,Great West Casualty,active,general,cert-138.pdf
+C-139,As Of Carrier,MC-999999,cargo,100000,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-139.pdf
+C-140,Cancelled Carrier,MC-101010,liability,1000000,2026-10-01,2027-09-30,Great West Casualty,cancelled,general,cert-140.pdf
+C-141,Cancelled Carrier,MC-101010,cargo,100000,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-141.pdf

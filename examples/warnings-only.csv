@@ -1,0 +1,3 @@
+certificate_id,carrier,mc_number,policy_type,coverage_limit,effective_date,expiry_date,insurer,certificate_status,operation_type,certificate_file
+W-301,Blue Ridge Freight,MC-123456,liability,1000000,2026-01-01,2027-06-30,Great West Casualty,active,general,
+W-302,Blue Ridge Freight,MC-123456,cargo,100000,2026-01-01,2027-06-30,Great West Casualty,active,general,

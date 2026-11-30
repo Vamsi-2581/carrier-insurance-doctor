@@ -1,0 +1,5 @@
+certificate_id,carrier,mc_number,policy_type,coverage_limit,effective_date,expiry_date,insurer,certificate_status,operation_type,certificate_file
+D-201,Blue Ridge Freight,MC-123456,liability,1000000,2026-01-01,2027-06-30,Great West Casualty,active,general,cert-201.pdf
+D-202,Blue Ridge Freight,MC-123456,cargo,100000,2026-01-01,2027-06-30,Great West Casualty,active,general,cert-202.pdf
+D-203,Prairie Wind Trucking,MC-678901,liability,1000000,2026-06-01,2027-05-31,OOIDA,active,hazmat,cert-203.pdf
+D-204,Prairie Wind Trucking,MC-678901,cargo,100000,2026-06-01,2027-05-31,OOIDA,active,hazmat,cert-204.pdf
