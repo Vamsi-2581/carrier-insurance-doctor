@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carrier Insurance Doctor - AamirTechs</title>
+<style>
+:root{--navy:#0b1f3a;--gold:#d4a72c;--bg:#f6f8fb;--ink:#1c2733;--muted:#5b6b7c;--line:#d9e1ea}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--navy);color:#fff;padding:28px 20px;border-bottom:4px solid var(--gold)}
+header .wrap{max-width:880px;margin:0 auto}
+header h1{margin:0 0 6px;font-size:1.6rem}
+header p{margin:0;color:#c8d4e4}
+main{max-width:880px;margin:24px auto;padding:0 20px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(11,31,58,.08)}
+label{display:block;font-weight:600;margin:14px 0 6px}
+.card>label:first-child{margin-top:0}
+textarea{width:100%;min-height:180px;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85rem}
+input[type=text],input[type=number],select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:.95rem;width:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:4px}
+.grid label{margin:0 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+button{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:.95rem;cursor:pointer}
+button.alt{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+button.gold{background:var(--gold);color:#0b1f3a;font-weight:600}
+pre{background:#0b1f3a;color:#eef3f9;border-radius:8px;padding:16px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;min-height:60px;font-size:.85rem}
+footer{max-width:880px;margin:0 auto 32px;padding:0 20px;color:var(--muted);font-size:.9rem}
+footer a{color:var(--navy)}
+.hint{color:var(--muted);font-size:.85rem;margin-top:6px;font-weight:400}
+.check{display:flex;align-items:center;gap:8px;margin-top:22px}
+.check label{margin:0}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Carrier Insurance Doctor</h1><p>Audit a carrier insurance certificates CSV export against the FMCSA minimums and broker vetting standards: expired policies, liability and cargo below the floor, missing cargo cover, duplicates, and bad data.</p></div></header>
+<main><div class="card">
+<label for="file">Input CSV file</label>
+<input type="file" id="file" accept=".csv,text/csv">
+<label for="input">Or paste the CSV</label>
+<textarea id="input" spellcheck="false" placeholder="Paste a carrier insurance certificates CSV export here, or load the sample."></textarea>
+<label>Options</label>
+<div class="grid">
+<div><label for="opt-expiry">Expiry window, days <span class="hint">(--expiry-days)</span></label><input type="number" id="opt-expiry" step="1" value="30"></div>
+<div><label for="opt-liability">Min liability <span class="hint">(--min-liability)</span></label><input type="number" id="opt-liability" step="any" value="750000"></div>
+<div><label for="opt-cargo">Min cargo <span class="hint">(--min-cargo)</span></label><input type="number" id="opt-cargo" step="any" value="100000"></div>
+<div><label for="opt-asof">As of date <span class="hint">(--as-of)</span></label><input type="text" id="opt-asof" value="2026-11-30"></div>
+</div>
+<div class="check"><input type="checkbox" id="opt-hazmat"><label for="opt-hazmat">Hazmat floor for every certificate <span class="hint">(--hazmat)</span></label></div>
+<div class="row"><button class="gold" id="run" type="button">Run check</button><button class="alt" id="sample" type="button">Load sample</button><button class="alt" id="sample-clean" type="button">Load clean sample</button><button class="alt" id="sample-warnings" type="button">Load warnings-only sample</button><button class="alt" id="download" type="button">Download report</button></div>
+<label for="out">Report</label>
+<pre id="out">Your report will appear here.</pre>
+</div></main>
+<footer>
+<p>Built by AamirTechs. <a href="https://aamirtechs.github.io/">All tools</a> | <a href="https://github.com/aamirtechs/carrier-insurance-doctor">Source</a></p>
+<p>Privacy: this tool runs 100% in your browser, nothing is uploaded.</p>
+</footer>
+<script id="core">
+// Pure logic port of carrier_insurance_doctor.py. No DOM access in this block.
+function pyRepr(v) {
+  if (v === null || v === undefined) return "None";
+  if (typeof v === "string") {
+    var hasSingle = v.indexOf("'") >= 0, hasDouble = v.indexOf('"') >= 0;
+    var quote = (hasSingle && !hasDouble) ? '"' : "'";
+    var out = "";
+    for (var i = 0; i < v.length; i++) {
+      var ch = v[i], code = v.charCodeAt(i);
+      if (ch === "\\") out += "\\\\";
+      else if (ch === quote) out += "\\" + quote;
+      else if (ch === "\n") out += "\\n";
+      else if (ch === "\r") out += "\\r";
+      else if (ch === "\t") out += "\\t";
+      else if (code < 32 || code === 127) out += "\\x" + ("0" + code.toString(16)).slice(-2);
+      else out += ch;
+    }
+    return quote + out + quote;
+  }
+  return String(v);
+}
+function parseCsvRows(text) {
+  text = String(text == null ? "" : text).replace(/^\uFEFF/, "");
+  var rows = [], row = [], field = "", inQuotes = false, atFieldStart = true, touched = false, i, ch;
+  function endLine() {
+    if (!touched && row.length === 0 && field === "") rows.push([]);
+    else { row.push(field); rows.push(row); }
+    row = []; field = ""; atFieldStart = true; touched = false;
+  }
+  for (i = 0; i < text.length; i++) {
+    ch = text[i];
+    if (inQuotes) {
+      touched = true;
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; }
+        else inQuotes = false;
+      } else field += ch;
+    } else if (ch === '"' && atFieldStart) { inQuotes = true; atFieldStart = false; touched = true; }
+    else if (ch === ",") { row.push(field); field = ""; atFieldStart = true; touched = true; }
+    else if (ch === "\r") { if (text[i + 1] !== "\n") endLine(); }
+    else if (ch === "\n") { endLine(); }
+    else { field += ch; atFieldStart = false; touched = true; }
+  }
+  if (touched || field !== "" || row.length || inQuotes) { row.push(field); rows.push(row); }
+  return rows;
+}
+function daysInMonth(y, mo) {
+  return [31, (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+}
+function makeTs(y, mo, d, hh, mi, ss, micro, offsetMin) {
+  if (mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo)) return null;
+  if (hh > 23 || mi > 59 || ss > 59) return null;
+  if (offsetMin === null || offsetMin === undefined) offsetMin = 0;
+  if (offsetMin < -1439 || offsetMin > 1439) return null;
+  var wallMs = Date.UTC(y, mo - 1, d, hh, mi, ss) + micro / 1000;
+  return { ms: wallMs - offsetMin * 60000, wallMs: wallMs };
+}
+function parseTimestamp(text) {
+  if (text === null || text === undefined) return null;
+  text = String(text).trim();
+  if (!text) return null;
+  var candidate = text;
+  var m;
+  var isoText = candidate;
+  if (/[Zz]$/.test(isoText)) isoText = isoText.slice(0, -1) + "+00:00";
+  m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?([+-]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?)?$/.exec(isoText);
+  if (m && (m[4] !== undefined || m[8] === undefined)) {
+    var micro = 0;
+    if (m[7]) micro = parseInt((m[7] + "000000").slice(0, 6), 10);
+    var off = 0;
+    if (m[8]) {
+      var om = /^([+-])(\d{2}):(\d{2})/.exec(m[8]);
+      off = (parseInt(om[2], 10) * 60 + parseInt(om[3], 10)) * (om[1] === "-" ? -1 : 1);
+    }
+    var ts = makeTs(+m[1], +m[2], +m[3], m[4] ? +m[4] : 0, m[5] ? +m[5] : 0, m[6] ? +m[6] : 0, micro, off);
+    if (ts) return ts;
+  }
+  var fmts = [
+    [/^(\d{4})-(\d{1,2})-(\d{1,2})T(\d{1,2}):(\d{1,2}):(\d{1,2})$/, "ymd"],
+    [/^(\d{4})-(\d{1,2})-(\d{1,2}) (\d{1,2}):(\d{1,2}):(\d{1,2})$/, "ymd"],
+    [/^(\d{4})-(\d{1,2})-(\d{1,2}) (\d{1,2}):(\d{1,2})$/, "ymd"],
+    [/^(\d{4})-(\d{1,2})-(\d{1,2})$/, "ymd"],
+    [/^(\d{1,2})\/(\d{1,2})\/(\d{4}) (\d{1,2}):(\d{1,2})$/, "dmy"],
+    [/^(\d{1,2})\/(\d{1,2})\/(\d{4}) (\d{1,2}):(\d{1,2})$/, "mdy"],
+    [/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, "dmy"],
+    [/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, "mdy"]
+  ];
+  for (var i = 0; i < fmts.length; i++) {
+    m = fmts[i][0].exec(candidate);
+    if (!m) continue;
+    var y, mo, d;
+    if (fmts[i][1] === "ymd") { y = +m[1]; mo = +m[2]; d = +m[3]; }
+    else if (fmts[i][1] === "dmy") { d = +m[1]; mo = +m[2]; y = +m[3]; }
+    else { mo = +m[1]; d = +m[2]; y = +m[3]; }
+    var hh = m[4] !== undefined ? +m[4] : 0;
+    var mi = m[5] !== undefined ? +m[5] : 0;
+    var ss = m[6] !== undefined ? +m[6] : 0;
+    var t2 = makeTs(y, mo, d, hh, mi, ss, 0, 0);
+    if (t2) return t2;
+  }
+  return null;
+}
+function fmtDate(ts) {
+  var dt = new Date(ts.wallMs);
+  function p(n, w) { var s = String(n); while (s.length < w) s = "0" + s; return s; }
+  return p(dt.getUTCFullYear(), 4) + "-" + p(dt.getUTCMonth() + 1, 2) + "-" + p(dt.getUTCDate(), 2);
+}
+function dayNum(ts) { return Math.floor(ts.wallMs / 86400000); }
+// Decimals are {c: BigInt coefficient, e: exponent, nz: negative-zero flag}
+// with value c * 10^e, mirroring Python Decimal behaviour for the
+// operations used here.
+function Dec(v) {
+  if (v && typeof v === "object" && typeof v.c === "bigint") return v;
+  var s = String(v).trim();
+  s = s.replace(/(\d)_(?=\d)/g, "$1");
+  var m = /^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/.exec(s);
+  if (!m) throw new Error("not a number: " + s);
+  var intPart = m[2] || "";
+  var fracPart = (m[3] !== undefined ? m[3] : (m[4] || ""));
+  var exp = (m[5] ? parseInt(m[5], 10) : 0) - fracPart.length;
+  var digits = (intPart + fracPart).replace(/^0+/, "");
+  if (digits === "") return { c: 0n, e: exp, nz: m[1] === "-" };
+  var c = BigInt(digits);
+  if (m[1] === "-") c = -c;
+  return { c: c, e: exp, nz: false };
+}
+function decStr(d) {
+  if (d.c === 0n) {
+    var sign = d.nz ? "-" : "";
+    if (d.e >= 0) return sign + "0" + "0".repeat(d.e);
+    var z = "0.";
+    for (var i = 0; i < -d.e - 1; i++) z += "0";
+    return sign + z + "0";
+  }
+  var neg = d.c < 0n;
+  var digits = (neg ? -d.c : d.c).toString();
+  var out;
+  if (d.e >= 0) out = digits + "0".repeat(d.e);
+  else {
+    var pos = digits.length + d.e;
+    if (pos > 0) out = digits.slice(0, pos) + "." + digits.slice(pos);
+    else out = "0." + "0".repeat(-pos) + digits;
+  }
+  return (neg ? "-" : "") + out;
+}
+function decAdd(a, b) {
+  var e = Math.min(a.e, b.e);
+  var ca = a.c * (10n ** BigInt(a.e - e));
+  var cb = b.c * (10n ** BigInt(b.e - e));
+  var c = ca + cb;
+  return { c: c, e: e, nz: c === 0n && !!a.nz && !!b.nz };
+}
+function decSub(a, b) { return decAdd(a, { c: -b.c, e: b.e, nz: !!b.nz }); }
+function decCmp(a, b) {
+  var d = decSub(a, b);
+  return d.c < 0n ? -1 : (d.c > 0n ? 1 : 0);
+}
+function decQuantize2(a) {
+  if (a.e === -2) return { c: a.c, e: -2, nz: !!a.nz && a.c === 0n };
+  if (a.e > -2) return { c: a.c * (10n ** BigInt(a.e + 2)), e: -2, nz: !!a.nz && a.c === 0n };
+  var div = 10n ** BigInt(-2 - a.e);
+  var neg = a.c < 0n;
+  var abs = neg ? -a.c : a.c;
+  var q = abs / div;
+  var r = abs % div;
+  if (r * 2n > div || (r * 2n === div && (q & 1n) === 1n)) q += 1n;
+  return { c: neg ? -q : q, e: -2, nz: q === 0n && (neg || !!a.nz) };
+}
+function moneyStr(amount) {
+  var s = decStr(decQuantize2(amount));
+  var neg = s.charAt(0) === "-";
+  if (neg) s = s.slice(1);
+  var parts = s.split(".");
+  var intPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return "$" + (neg ? "-" : "") + intPart + "." + parts[1];
+}
+function parseMoney(text) {
+  if (text === null || text === undefined) return [null, true];
+  var t = String(text).trim().split("$").join("").split(",").join("");
+  if (!t) return [null, true];
+  var amount;
+  try { amount = Dec(t); } catch (e) { return [null, false]; }
+  if (decCmp(amount, Dec(0)) < 0) return [null, false];
+  return [amount, true];
+}
+function parseWhole(text) {
+  var t = String(text).trim();
+  if (!/^[+-]?\d(?:_?\d)*$/.test(t)) return null;
+  return parseInt(t.replace(/_/g, ""), 10);
+}
+function F(certificate, rule, severity, message, carrier) {
+  return { certificate: certificate, rule: rule, severity: severity, message: message, carrier: carrier === undefined ? null : carrier };
+}
+function findingStr(f) { return f.severity.toUpperCase() + " [" + f.rule + "] " + f.certificate + ": " + f.message; }
+function findColumn(header, names) {
+  for (var i = 0; i < names.length; i++) if (header.indexOf(names[i]) >= 0) return names[i];
+  return null;
+}
+function padRight(s, w) { s = String(s); while (s.length < w) s += " "; return s; }
+function padLeft(s, w) { s = String(s); while (s.length < w) s = " " + s; return s; }
+function carrierKey(name) {
+  if (name === null || name === undefined) return "(no carrier)";
+  var key = String(name).trim().toLowerCase();
+  return key ? key : "(no carrier)";
+}
+var LIABILITY_FLOORS = { "general": Dec("750000"), "hazmat": Dec("1000000"), "hazmat-high": Dec("5000000") };
+function operationTypeOf(cert) {
+  var raw = cert.operationRaw;
+  if (raw) {
+    var value = raw.trim().toLowerCase();
+    if (value === "general" || value === "hazmat" || value === "hazmat-high") return [value, true];
+    if (value === "haz-mat" || value === "hazmat" || value === "haz") return ["hazmat", true];
+    if (value === "hazmat-high" || value === "hazmat high" || value === "high-hazmat") return ["hazmat-high", true];
+    return ["general", false];
+  }
+  raw = cert.hazmatRaw;
+  if (raw) {
+    var v2 = raw.trim().toLowerCase();
+    if (v2 === "yes" || v2 === "y" || v2 === "true" || v2 === "1" || v2 === "hazmat") return ["hazmat", true];
+    if (v2 === "high" || v2 === "hazmat-high" || v2 === "hazmat high") return ["hazmat-high", true];
+    if (v2 === "no" || v2 === "n" || v2 === "false" || v2 === "0" || v2 === "") return ["general", true];
+    return ["general", false];
+  }
+  return ["general", true];
+}
+window.runTool = function (inputText, options) {
+  options = options || {};
+  var expiryText = options.expiryDays === undefined || options.expiryDays === null || options.expiryDays === "" ? "30" : String(options.expiryDays);
+  var expiryDays = parseWhole(expiryText);
+  if (expiryDays === null || expiryDays < 0) return "ERROR: --expiry-days must be a whole number of at least 0\n";
+  var liabilityText = options.minLiability === undefined || options.minLiability === null || options.minLiability === "" ? "750000" : String(options.minLiability);
+  var minLiability;
+  try { minLiability = Dec(liabilityText); } catch (e) { return "ERROR: --min-liability must be a valid amount of at least 0\n"; }
+  if (decCmp(minLiability, Dec(0)) < 0) return "ERROR: --min-liability must be a valid amount of at least 0\n";
+  var cargoText = options.minCargo === undefined || options.minCargo === null || options.minCargo === "" ? "100000" : String(options.minCargo);
+  var minCargo;
+  try { minCargo = Dec(cargoText); } catch (e) { return "ERROR: --min-cargo must be a valid amount of at least 0\n"; }
+  if (decCmp(minCargo, Dec(0)) < 0) return "ERROR: --min-cargo must be a valid amount of at least 0\n";
+  var hazmat = options.hazmat === true || options.hazmat === "true" || options.hazmat === 1 || options.hazmat === "1";
+  var asOfText = options.asOf === undefined || options.asOf === null || options.asOf === "" ? "2026-11-30" : String(options.asOf);
+  var asOf = parseTimestamp(asOfText);
+  if (asOf === null) return "ERROR: --as-of " + pyRepr(asOfText) + " is not a readable date\n";
+  var rows = parseCsvRows(inputText || "");
+  if (!rows.length) return "ERROR: input is empty, no header row found\n";
+  var header = rows[0].map(function (n) { return String(n).trim(); });
+  var idColumn = findColumn(header, ["certificate_id", "certificate", "cert_id", "id"]);
+  if (idColumn === null) return "ERROR: input has no certificate_id column (header is: " + header.join(", ") + ")\n";
+  var carrierColumn = findColumn(header, ["carrier", "carrier_name"]);
+  var mcColumn = findColumn(header, ["mc_number", "mc", "mc_no", "mc_num"]);
+  var typeColumn = findColumn(header, ["policy_type", "coverage_type", "type", "policy"]);
+  var limitColumn = findColumn(header, ["coverage_limit", "limit", "coverage", "coverage_amount"]);
+  var effectiveColumn = findColumn(header, ["effective_date", "start_date", "policy_start", "effective", "effective_from"]);
+  var expiryColumn = findColumn(header, ["expiry_date", "end_date", "policy_end", "expiry", "expiration_date"]);
+  var insurerColumn = findColumn(header, ["insurer", "insurance_company", "company", "underwriter"]);
+  var statusColumn = findColumn(header, ["certificate_status", "status"]);
+  var operationColumn = findColumn(header, ["operation_type", "operation", "op_type"]);
+  var hazmatColumn = findColumn(header, ["hazmat"]);
+  var fileColumn = findColumn(header, ["certificate_file", "file", "certificate_reference", "file_reference", "certificate"]);
+  function cellOf(cells, col) { return col === null ? "" : cells[col]; }
+  var findings = [], certificates = [];
+  var seenIds = new Set();
+  for (var r = 1; r < rows.length; r++) {
+    var row = rows[r];
+    var lineNumber = r + 1;
+    if (!row.length || row.every(function (c) { return !String(c).trim(); })) continue;
+    if (row.length !== header.length) {
+      findings.push(F("row " + lineNumber, "malformed-row", "error",
+        "row has " + row.length + " fields but the header has " + header.length + ", so the row was skipped", null));
+      continue;
+    }
+    var cells = Object.create(null);
+    header.forEach(function (n, i) { cells[n] = String(row[i]).trim(); });
+    var certId = cells[idColumn] || ("row " + lineNumber);
+    var key = carrierKey(cellOf(cells, carrierColumn));
+    if (seenIds.has(certId)) {
+      findings.push(F(certId, "duplicate-certificate-id", "error",
+        "certificate id appears more than once in the export, so the same certificate is listed twice",
+        carrierColumn !== null ? carrierKey(cells[carrierColumn]) : "(no carrier)"));
+    } else seenIds.add(certId);
+    var cert = {
+      id: certId,
+      carrier: cellOf(cells, carrierColumn),
+      mc: cellOf(cells, mcColumn),
+      policyType: typeColumn !== null ? cells[typeColumn].toLowerCase() : "",
+      coverage: null,
+      effective: null,
+      expiry: null,
+      insurer: cellOf(cells, insurerColumn),
+      status: statusColumn !== null ? cells[statusColumn].toLowerCase() : "",
+      operationRaw: cellOf(cells, operationColumn),
+      hazmatRaw: cellOf(cells, hazmatColumn),
+      file: cellOf(cells, fileColumn),
+      coverageInvalid: false,
+      line: lineNumber
+    };
+    key = carrierKey(cert.carrier);
+    if (!cert.carrier) {
+      findings.push(F(certId, "missing-carrier", "error",
+        "carrier is empty, so the certificate cannot be tied to a carrier", key));
+    }
+    if (!cert.mc) {
+      findings.push(F(certId, "missing-mc", "error",
+        "MC number is empty, so the carrier cannot be checked on FMCSA SAFER", key));
+    }
+    if (typeColumn !== null) {
+      var rawType = cells[typeColumn];
+      if (!rawType) {
+        findings.push(F(certId, "missing-policy-type", "error",
+          "policy type is empty, so the certificate cannot be checked against a coverage floor", key));
+      } else if (cert.policyType !== "liability" && cert.policyType !== "cargo") {
+        findings.push(F(certId, "unknown-policy-type", "error",
+          "policy type " + pyRepr(rawType) + " is not liability or cargo, so the certificate cannot be checked against a coverage floor", key));
+      }
+    }
+    if (limitColumn !== null) {
+      var rawLimit = cells[limitColumn];
+      if (rawLimit === "") {
+        findings.push(F(certId, "missing-coverage", "error",
+          "coverage limit is empty, so the certificate cannot be checked against a coverage floor", key));
+      } else {
+        var pm = parseMoney(rawLimit);
+        if (!pm[1]) {
+          cert.coverageInvalid = true;
+          findings.push(F(certId, "invalid-coverage", "error",
+            "coverage limit " + pyRepr(rawLimit) + " is not a valid non-negative amount, so it was left out of the coverage checks", key));
+        } else cert.coverage = pm[0];
+      }
+    }
+    if (effectiveColumn !== null) {
+      var rawEff = cells[effectiveColumn];
+      if (!rawEff) {
+        findings.push(F(certId, "invalid-date", "error",
+          "effective date is empty, so the certificate cannot be checked for expiry or start", key));
+      } else {
+        var parsedEff = parseTimestamp(rawEff);
+        if (parsedEff === null) {
+          findings.push(F(certId, "invalid-date", "error",
+            "effective date " + pyRepr(rawEff) + " is not a readable date", key));
+        } else cert.effective = parsedEff;
+      }
+    }
+    if (expiryColumn !== null) {
+      var rawExp = cells[expiryColumn];
+      if (!rawExp) {
+        findings.push(F(certId, "invalid-date", "error",
+          "expiry date is empty, so the certificate cannot be checked for expiry", key));
+      } else {
+        var parsedExp = parseTimestamp(rawExp);
+        if (parsedExp === null) {
+          findings.push(F(certId, "invalid-date", "error",
+            "expiry date " + pyRepr(rawExp) + " is not a readable date", key));
+        } else cert.expiry = parsedExp;
+      }
+    }
+    if (cert.effective !== null && cert.expiry !== null && cert.effective.ms > cert.expiry.ms) {
+      findings.push(F(certId, "invalid-policy-dates", "error",
+        "effective date " + fmtDate(cert.effective) + " is after expiry date " + fmtDate(cert.expiry) + ", so the policy dates are impossible", key));
+    }
+    if (!cert.insurer) {
+      findings.push(F(certId, "missing-insurer", "error",
+        "insurer is empty, so the certificate cannot be verified with the carrier", key));
+    }
+    certificates.push(cert);
+  }
+  certificates.forEach(function (cert) {
+    var certId = cert.id;
+    var key = carrierKey(cert.carrier);
+    var opResult = operationTypeOf(cert);
+    var operation = opResult[0];
+    if (!opResult[1]) {
+      findings.push(F(certId, "unknown-operation-type", "warning",
+        "operation type " + pyRepr(cert.operationRaw || cert.hazmatRaw) + " is not general, hazmat, or hazmat-high, so the certificate was checked at the general floor", key));
+    }
+    if (hazmat && operation !== "hazmat-high") operation = "hazmat";
+    if (!cert.file) {
+      findings.push(F(certId, "missing-certificate-file", "warning",
+        "certificate file reference is empty, so the certificate cannot be pulled for a broker packet", key));
+    }
+    if (cert.status === "cancelled") {
+      findings.push(F(certId, "certificate-cancelled", "error",
+        "certificate status is cancelled, so the carrier has no cover on this policy", key));
+    } else if (cert.status === "pending") {
+      findings.push(F(certId, "certificate-pending", "warning",
+        "certificate status is pending, so the cover is not confirmed yet", key));
+    } else if (cert.status === "expired" && (cert.expiry === null || dayNum(cert.expiry) >= dayNum(asOf))) {
+      findings.push(F(certId, "certificate-expired", "error",
+        "certificate status is expired, so the carrier has no cover on this policy", key));
+    } else if (cert.status !== "" && cert.status !== "active" && cert.status !== "expired") {
+      findings.push(F(certId, "unknown-certificate-status", "warning",
+        "certificate status " + pyRepr(cert.status) + " is not active, expired, cancelled, or pending", key));
+    }
+    if (cert.expiry !== null) {
+      var daysLeft = dayNum(cert.expiry) - dayNum(asOf);
+      if (daysLeft < 0) {
+        findings.push(F(certId, "certificate-expired", "error",
+          "policy expired on " + fmtDate(cert.expiry) + ", so the carrier has no cover on this policy", key));
+      } else if (daysLeft <= expiryDays) {
+        findings.push(F(certId, "expiring-soon", "warning",
+          "policy expires on " + fmtDate(cert.expiry) + ", in " + daysLeft + " days, so a renewal certificate is needed before tendering loads", key));
+      }
+    }
+    if (cert.effective !== null && dayNum(cert.effective) > dayNum(asOf) &&
+        !(cert.expiry !== null && cert.effective.ms > cert.expiry.ms)) {
+      findings.push(F(certId, "policy-not-effective", "warning",
+        "policy does not start until " + fmtDate(cert.effective) + ", so it covers no load yet", key));
+    }
+    if (cert.coverage !== null) {
+      if (cert.policyType === "liability") {
+        var floor = decCmp(LIABILITY_FLOORS[operation], minLiability) >= 0 ? LIABILITY_FLOORS[operation] : minLiability;
+        if (decCmp(cert.coverage, floor) < 0) {
+          findings.push(F(certId, "liability-below-minimum", "error",
+            "liability limit " + moneyStr(cert.coverage) + " is below the " + moneyStr(floor) + " floor for a " + operation + " carrier, so the carrier is underinsured", key));
+        }
+      } else if (cert.policyType === "cargo") {
+        if (decCmp(cert.coverage, minCargo) < 0) {
+          findings.push(F(certId, "cargo-below-minimum", "error",
+            "cargo limit " + moneyStr(cert.coverage) + " is below the broker standard of " + moneyStr(minCargo) + " per load, so a claim above the limit is uncovered", key));
+        }
+      }
+    }
+  });
+  var seenDup = new Map();
+  certificates.forEach(function (cert) {
+    if (!cert.carrier || !cert.policyType || !cert.insurer || cert.expiry === null) return;
+    var dupKey = carrierKey(cert.carrier) + "\u0000" + cert.policyType + "\u0000" + cert.insurer.toLowerCase() + "\u0000" + fmtDate(cert.expiry);
+    if (seenDup.has(dupKey)) {
+      findings.push(F(cert.id, "duplicate-certificate", "error",
+        "same carrier, policy type, insurer, and expiry date as certificate " + seenDup.get(dupKey) + ", so the same certificate is listed twice", carrierKey(cert.carrier)));
+    } else seenDup.set(dupKey, cert.id);
+  });
+  var byCarrier = new Map();
+  certificates.forEach(function (cert) {
+    var k = carrierKey(cert.carrier);
+    if (!byCarrier.has(k)) byCarrier.set(k, []);
+    byCarrier.get(k).push(cert);
+  });
+  byCarrier.forEach(function (certs, key) {
+    var hasLiability = certs.some(function (item) { return item.policyType === "liability"; });
+    var hasCargo = certs.some(function (item) { return item.policyType === "cargo"; });
+    if (hasLiability && !hasCargo) {
+      var first = certs.find(function (item) { return item.policyType === "liability"; });
+      var name = first.carrier || "(no carrier)";
+      findings.push(F(first.id, "missing-cargo", "error",
+        "carrier " + name + " has liability cover but no cargo certificate, so loads are uninsured for cargo", key));
+    }
+  });
+  var errors = findings.filter(function (f) { return f.severity === "error"; }).length;
+  var warnings = findings.length - errors;
+  function countRule(rule) { return findings.filter(function (f) { return f.rule === rule; }).length; }
+  var perCarrier = new Map();
+  certificates.forEach(function (cert) {
+    var k = carrierKey(cert.carrier);
+    if (!perCarrier.has(k)) {
+      perCarrier.set(k, { carrier: cert.carrier || "(no carrier)", mc: "", liability: null, cargo: null, earliestExpiry: null, verdict: "PASS" });
+    }
+    var row = perCarrier.get(k);
+    if (cert.mc && !row.mc) row.mc = cert.mc;
+    if (cert.policyType === "liability" && cert.coverage !== null) {
+      if (row.liability === null || decCmp(cert.coverage, row.liability) > 0) row.liability = cert.coverage;
+    }
+    if (cert.policyType === "cargo" && cert.coverage !== null) {
+      if (row.cargo === null || decCmp(cert.coverage, row.cargo) > 0) row.cargo = cert.coverage;
+    }
+    if (cert.expiry !== null) {
+      if (row.earliestExpiry === null || cert.expiry.ms < row.earliestExpiry.ms) row.earliestExpiry = cert.expiry;
+    }
+  });
+  perCarrier.forEach(function (row, k) {
+    var cf = findings.filter(function (f) { return f.carrier === k; });
+    if (cf.some(function (f) { return f.severity === "error"; })) row.verdict = "HOLD";
+    else if (cf.length) row.verdict = "CAUTION";
+    else row.verdict = "PASS";
+  });
+  var lines = findings.map(findingStr);
+  lines.push("");
+  lines.push("Certificates: " + certificates.length + ", findings: " + findings.length + ", errors: " + errors + ", warnings: " + warnings);
+  lines.push("Expired: " + countRule("certificate-expired") + ", expiring soon: " + countRule("expiring-soon") + ", below minimum: " + (countRule("liability-below-minimum") + countRule("cargo-below-minimum")) + ", missing cargo: " + countRule("missing-cargo") + ", duplicate certificates: " + countRule("duplicate-certificate") + ", cancelled: " + countRule("certificate-cancelled"));
+  lines.push("");
+  lines.push("Per-carrier coverage:");
+  lines.push(padRight("carrier", 24) + " " + padRight("mc", 10) + " " + padLeft("liability", 14) + " " + padLeft("cargo", 14) + " " + padLeft("earliest exp", 12) + " " + padRight("verdict", 8));
+  var tableRows = Array.from(perCarrier.values());
+  tableRows.sort(function (a, b) {
+    var ka = a.carrier.toLowerCase(), kb = b.carrier.toLowerCase();
+    return ka < kb ? -1 : (ka > kb ? 1 : 0);
+  });
+  tableRows.forEach(function (row) {
+    var liability = row.liability !== null ? moneyStr(row.liability) : "-";
+    var cargo = row.cargo !== null ? moneyStr(row.cargo) : "-";
+    var expiry = row.earliestExpiry !== null ? fmtDate(row.earliestExpiry) : "-";
+    lines.push(padRight(row.carrier.slice(0, 24), 24) + " " + padRight(row.mc.slice(0, 10), 10) + " " + padLeft(liability, 14) + " " + padLeft(cargo, 14) + " " + padLeft(expiry, 12) + " " + padRight(row.verdict, 8));
+  });
+  if (findings.length === 0) { lines.push(""); lines.push("All certificates clean."); }
+  return lines.join("\n") + "\n";
+};
+</script>
+<script>
+var SAMPLE = "certificate_id,carrier,mc_number,policy_type,coverage_limit,effective_date,expiry_date,insurer,certificate_status,operation_type,certificate_file\nC-101,Blue Ridge Freight,MC-123456,liability,1000000,2026-01-01,2027-06-30,Great West Casualty,active,general,cert-101.pdf\nC-102,Blue Ridge Freight,MC-123456,cargo,100000,2026-01-01,2027-06-30,Great West Casualty,active,general,cert-102.pdf\nC-103,Lone Star Logistics,MC-234567,liability,500000,2026-02-01,2027-03-31,Progressive Commercial,active,general,cert-103.pdf\nC-104,Lone Star Logistics,MC-234567,cargo,50000,2026-02-01,2027-03-31,Progressive Commercial,active,general,cert-104.pdf\nC-105,Gulf Coast Carriers,MC-345678,liability,1000000,2026-03-01,2026-12-20,Travelers,active,hazmat,cert-105.pdf\nC-106,Gulf Coast Carriers,MC-345678,cargo,100000,2026-03-01,2026-12-20,Travelers,active,hazmat,cert-106.pdf\nC-107,Mountain West Transport,MC-456789,liability,750000,2026-04-01,2026-11-15,Northland Insurance,active,general,cert-107.pdf\nC-108,Mountain West Transport,MC-456789,cargo,100000,2026-04-01,2026-11-15,Northland Insurance,active,general,cert-108.pdf\nC-109,Desert Haul LLC,MC-567890,liability,750000,2026-05-01,2027-12-31,Great West Casualty,active,general,cert-109.pdf\nC-110,Prairie Wind Trucking,MC-678901,liability,1000000,2026-06-01,2027-05-31,OOIDA,active,hazmat,cert-110.pdf\nC-111,Prairie Wind Trucking,MC-678901,cargo,100000,2026-06-01,2027-05-31,OOIDA,active,hazmat,cert-111.pdf\nC-112,Summit Line Freight,MC-789012,liability,750000,2026-07-01,2027-08-31,Liberty Mutual,active,hazmat-high,cert-112.pdf\nC-113,Summit Line Freight,MC-789012,cargo,250000,2026-07-01,2027-08-31,Liberty Mutual,active,hazmat-high,cert-113.pdf\nC-114,Red River Express,MC-890123,liability,1000000,2026-08-01,2027-02-28,Canal Insurance,expired,general,cert-114.pdf\nC-115,Red River Express,MC-890123,cargo,100000,2026-08-01,2027-02-28,Canal Insurance,active,general,cert-115.pdf\nC-116,Coastal Freight Co,MC-901234,liability,1000000,2027-01-15,2028-01-14,Great West Casualty,active,general,cert-116.pdf\nC-117,Coastal Freight Co,MC-901234,cargo,100000,2026-09-01,2027-07-31,Great West Casualty,active,general,cert-117.pdf\nC-118,Blue Ridge Freight,MC-123456,liability,1000000,2026-01-01,2027-06-30,Great West Casualty,active,general,cert-118.pdf\nC-119,Heartland Transport,MC-012345,liability,750000,2026-10-01,2027-09-30,Progressive Commercial,active,general,cert-119.pdf\nC-120,Heartland Transport,MC-012345,cargo,100000,2026-10-01,2027-09-30,Progressive Commercial,active,general,cert-120.pdf\nC-121,Bad Data Carrier,MC-111111,liability,abc,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-121.pdf\nC-122,Bad Data Carrier,MC-111111,cargo,,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-122.pdf\nC-123,Bad Data Carrier,MC-111111,liability,1000000,2026-10-01,not-a-date,Great West Casualty,active,general,cert-123.pdf\nC-124,Bad Data Carrier,MC-111111,liability,1000000,2026-10-01,,Great West Casualty,active,general,cert-124.pdf\nC-125,Bad Data Carrier,MC-111111,liability,1000000,2027-06-01,2027-01-01,Great West Casualty,active,general,cert-125.pdf\nC-126,,MC-222222,liability,1000000,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-126.pdf\nC-127,No MC Carrier,,liability,1000000,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-127.pdf\nC-128,Unknown Type Carrier,MC-333333,umbrella,500000,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-128.pdf\nC-101,Duplicate ID Carrier,MC-444444,liability,1000000,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-129.pdf\nC-130,Bad Row,111111,2026-11-01,2026-11-02,100.00,30,2026-11-01,2026-10-28,paid,extra-field,another-field\nC-131,No Insurer Carrier,MC-555555,liability,1000000,2026-10-01,2027-09-30,,active,general,cert-131.pdf\nC-132,No File Carrier,MC-666666,liability,1000000,2026-10-01,2027-09-30,Great West Casualty,active,general,\nC-133,No File Carrier,MC-666666,cargo,100000,2026-10-01,2027-09-30,Great West Casualty,active,general,\nC-134,Pending Carrier,MC-777777,liability,1000000,2026-10-01,2027-09-30,Great West Casualty,pending,general,cert-134.pdf\nC-135,Pending Carrier,MC-777777,cargo,100000,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-135.pdf\nC-136,Boundary Carrier,MC-888888,liability,1000000,2026-10-01,2026-12-30,Great West Casualty,active,general,cert-136.pdf\nC-137,Boundary Carrier,MC-888888,cargo,100000,2026-10-01,2026-12-31,Great West Casualty,active,general,cert-137.pdf\nC-138,As Of Carrier,MC-999999,liability,1000000,2026-10-01,2026-11-30,Great West Casualty,active,general,cert-138.pdf\nC-139,As Of Carrier,MC-999999,cargo,100000,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-139.pdf\nC-140,Cancelled Carrier,MC-101010,liability,1000000,2026-10-01,2027-09-30,Great West Casualty,cancelled,general,cert-140.pdf\nC-141,Cancelled Carrier,MC-101010,cargo,100000,2026-10-01,2027-09-30,Great West Casualty,active,general,cert-141.pdf\n";
+var SAMPLE_CLEAN = "certificate_id,carrier,mc_number,policy_type,coverage_limit,effective_date,expiry_date,insurer,certificate_status,operation_type,certificate_file\nD-201,Blue Ridge Freight,MC-123456,liability,1000000,2026-01-01,2027-06-30,Great West Casualty,active,general,cert-201.pdf\nD-202,Blue Ridge Freight,MC-123456,cargo,100000,2026-01-01,2027-06-30,Great West Casualty,active,general,cert-202.pdf\nD-203,Prairie Wind Trucking,MC-678901,liability,1000000,2026-06-01,2027-05-31,OOIDA,active,hazmat,cert-203.pdf\nD-204,Prairie Wind Trucking,MC-678901,cargo,100000,2026-06-01,2027-05-31,OOIDA,active,hazmat,cert-204.pdf\n";
+var SAMPLE_WARNINGS = "certificate_id,carrier,mc_number,policy_type,coverage_limit,effective_date,expiry_date,insurer,certificate_status,operation_type,certificate_file\nW-301,Blue Ridge Freight,MC-123456,liability,1000000,2026-01-01,2027-06-30,Great West Casualty,active,general,\nW-302,Blue Ridge Freight,MC-123456,cargo,100000,2026-01-01,2027-06-30,Great West Casualty,active,general,\n";
+var inputEl = document.getElementById("input");
+var outEl = document.getElementById("out");
+var lastReport = "";
+document.getElementById("file").addEventListener("change", function (ev) {
+  var f = ev.target.files && ev.target.files[0];
+  if (!f) return;
+  var reader = new FileReader();
+  reader.onload = function () { inputEl.value = String(reader.result || ""); };
+  reader.readAsText(f);
+});
+document.getElementById("sample").addEventListener("click", function () { inputEl.value = SAMPLE; });
+document.getElementById("sample-clean").addEventListener("click", function () { inputEl.value = SAMPLE_CLEAN; });
+document.getElementById("sample-warnings").addEventListener("click", function () { inputEl.value = SAMPLE_WARNINGS; });
+document.getElementById("run").addEventListener("click", function () {
+  var options = { expiryDays: document.getElementById("opt-expiry").value, minLiability: document.getElementById("opt-liability").value, minCargo: document.getElementById("opt-cargo").value, hazmat: document.getElementById("opt-hazmat").checked, asOf: document.getElementById("opt-asof").value };
+  try {
+    lastReport = window.runTool(inputEl.value, options);
+    outEl.textContent = lastReport;
+  } catch (e) {
+    lastReport = "ERROR: " + e.message + "\n";
+    outEl.textContent = lastReport;
+  }
+});
+document.getElementById("download").addEventListener("click", function () {
+  var text = lastReport || outEl.textContent;
+  var blob = new Blob([text], { type: "text/plain" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = "carrier-insurance-report.txt";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+</script>
+</body>
+</html>
